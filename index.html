@@ -1,0 +1,930 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>LaTeX → InDesign XML Workbench</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f4f4f5;
+    --panel:#ffffff;
+    --border:#e6e6ea;
+    --border-strong:#d9d9df;
+    --ink:#1b1b1f;
+    --dim:#83838f;
+    --faint:#a6a6af;
+    --blue:#3b82f6;
+    --blue-ink:#1d4ed8;
+    --blue-soft:#eef4ff;
+    --grid:#dcdce2;
+
+    --gray:#a1a1aa;
+    --yellow:#f59e0b;
+    --red:#ef4444;
+    --green:#22c55e;
+
+    --radius:16px;
+    --shadow:0 1px 2px rgba(20,20,30,.04), 0 8px 24px rgba(20,20,30,.06);
+    --shadow-card:0 1px 2px rgba(20,20,30,.05), 0 4px 14px rgba(20,20,30,.05);
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;margin:0;}
+  body{
+    background:var(--bg);
+    font-family:'Manrope',-apple-system,system-ui,sans-serif;
+    color:var(--ink);
+    padding:18px;
+    overflow:hidden;
+  }
+  .mono{font-family:'JetBrains Mono',monospace;}
+
+  /* ---------- App grid ---------- */
+  .app{
+    height:calc(100vh - 36px);
+    display:grid;
+    grid-template-columns:1.18fr 1fr;
+    gap:18px;
+  }
+  .right-col{display:grid;grid-template-rows:1.25fr 1fr;gap:18px;min-height:0;}
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:var(--radius);
+    box-shadow:var(--shadow);
+    overflow:hidden;
+    min-height:0;
+    display:flex;flex-direction:column;
+  }
+
+  /* ---------- VSCode-like editor ---------- */
+  .ide{background:#1e1e1e;border:1px solid #2a2a2a;}
+  .ide-bar{
+    height:36px;background:#323233;display:flex;align-items:center;
+    gap:8px;padding:0 12px;border-bottom:1px solid #252526;flex-shrink:0;
+  }
+  .dot{width:11px;height:11px;border-radius:50%;}
+  .dot.r{background:#ff5f57;} .dot.y{background:#febc2e;} .dot.g{background:#28c840;}
+  .ide-title{color:#a9a9b2;font-size:12px;margin-left:8px;font-weight:600;}
+  .ide-body{flex:1;display:grid;grid-template-columns:200px 1fr;min-height:0;}
+  .explorer{background:#252526;border-right:1px solid #1b1b1b;padding:8px 0;overflow:auto;}
+  .ex-head{color:#9b9ba3;font-size:10.5px;letter-spacing:.08em;padding:6px 14px;font-weight:700;}
+  .ex-item{color:#cfcfd6;font-size:12.5px;padding:3px 14px 3px 22px;display:flex;gap:7px;align-items:center;cursor:default;white-space:nowrap;}
+  .ex-item:hover{background:#2a2d2e;}
+  .ex-item.folder{padding-left:14px;color:#d7d7dd;font-weight:600;}
+  .ex-item.active{background:#37373d;color:#fff;}
+  .ex-ic{width:13px;text-align:center;opacity:.85;}
+  .editor-wrap{display:flex;flex-direction:column;min-width:0;}
+  .tabs{height:35px;background:#2d2d2d;display:flex;align-items:stretch;flex-shrink:0;}
+  .tab{display:flex;align-items:center;gap:8px;padding:0 14px;font-size:12.5px;color:#9b9ba3;border-right:1px solid #252526;}
+  .tab.active{background:#1e1e1e;color:#fff;}
+  .tab .x{opacity:.5;}
+  .code{flex:1;overflow:auto;font-family:'JetBrains Mono',monospace;font-size:12.5px;line-height:1.7;padding:10px 0;}
+  .ln{display:flex;}
+  .ln .num{width:46px;text-align:right;padding-right:16px;color:#5a5a62;user-select:none;flex-shrink:0;}
+  .ln .txt{white-space:pre;color:#d4d4d4;}
+  .kw{color:#569cd6;} .st{color:#ce9178;} .cm{color:#6a9955;} .fn{color:#dcdcaa;}
+  .nm{color:#b5cea8;} .ty{color:#4ec9b0;} .pp{color:#c586c0;}
+  .terminal{height:120px;background:#181818;border-top:1px solid #2a2a2a;display:flex;flex-direction:column;flex-shrink:0;}
+  .term-tabs{display:flex;gap:18px;padding:7px 14px;font-size:11px;color:#8a8a92;border-bottom:1px solid #262626;}
+  .term-tabs .on{color:#fff;border-bottom:2px solid var(--blue);padding-bottom:5px;}
+  .term-body{flex:1;padding:8px 14px;font-family:'JetBrains Mono',monospace;font-size:12px;color:#cfcfd6;overflow:auto;}
+  .term-body .ok{color:#4ec9b0;} .term-body .warn{color:#dcdcaa;} .term-body .err{color:#f48771;}
+
+  /* ---------- Workflow canvas ---------- */
+  .canvas-head{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:12px 16px;border-bottom:1px solid var(--border);flex-shrink:0;background:#fff;
+  }
+  .canvas-head .title{font-weight:800;font-size:14px;letter-spacing:-.01em;}
+  .canvas-head .sub{font-size:11.5px;color:var(--dim);margin-top:1px;}
+  .head-actions{display:flex;gap:8px;align-items:center;}
+  .btn{
+    font-family:inherit;font-size:12.5px;font-weight:700;border-radius:9px;cursor:pointer;
+    padding:8px 14px;border:1px solid var(--border-strong);background:#fff;color:var(--ink);
+    transition:.15s;display:flex;align-items:center;gap:6px;
+  }
+  .btn:hover{background:#fafafa;}
+  .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff;}
+  .btn.primary:hover{background:#2f72e6;}
+  .canvas{flex:1;position:relative;overflow:auto;background:
+    radial-gradient(var(--grid) 1.1px, transparent 1.1px);
+    background-size:20px 20px;background-position:-1px -1px;}
+  .board{position:relative;width:920px;height:760px;}
+  svg.links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;}
+
+  .node{
+    position:absolute;width:210px;background:#fff;border:1px solid var(--border);
+    border-radius:13px;box-shadow:var(--shadow-card);cursor:pointer;transition:.15s;
+    overflow:hidden;
+  }
+  .node:hover{border-color:#c7c7cf;transform:translateY(-1px);box-shadow:0 2px 4px rgba(20,20,30,.06),0 10px 26px rgba(20,20,30,.09);}
+  .node.sel{border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-soft),var(--shadow-card);}
+  .node-head{display:flex;align-items:center;gap:8px;padding:11px 13px 9px;}
+  .stat{width:9px;height:9px;border-radius:50%;flex-shrink:0;}
+  .node-head .nt{font-weight:700;font-size:13px;letter-spacing:-.01em;}
+  .node-head .st-label{margin-left:auto;font-size:9.5px;font-weight:700;padding:2px 7px;border-radius:20px;}
+  .checklist{padding:0 13px 12px;display:flex;flex-direction:column;gap:6px;}
+  .check{display:flex;gap:8px;align-items:flex-start;font-size:11.5px;color:#52525b;}
+  .check .box{width:14px;height:14px;border-radius:4px;border:1.5px solid #cfcfd6;flex-shrink:0;margin-top:1px;display:flex;align-items:center;justify-content:center;font-size:9px;color:#fff;transition:.12s;}
+  .check.done .box{background:var(--green);border-color:var(--green);}
+  .check.done span{color:#9a9aa3;text-decoration:line-through;}
+
+  .node.error-node{width:228px;border-color:#f3c2c2;background:#fffafa;}
+  .node.error-node .node-head .nt{color:#c0322b;}
+  .err-body{padding:0 13px 13px;font-size:11px;color:#7a4040;line-height:1.55;}
+  .err-body .lab{font-size:9px;font-weight:800;letter-spacing:.05em;color:#b9534d;text-transform:uppercase;margin:8px 0 2px;}
+  .err-code{background:#2b1b1b;color:#ffd9d2;font-family:'JetBrains Mono',monospace;font-size:10px;padding:8px 9px;border-radius:7px;margin-top:5px;white-space:pre;overflow:auto;}
+
+  /* status colors */
+  .s-gray{background:var(--gray);} .s-blue{background:var(--blue);}
+  .s-yellow{background:var(--yellow);} .s-red{background:var(--red);} .s-green{background:var(--green);}
+  .l-gray{background:#f1f1f3;color:#71717a;} .l-blue{background:var(--blue-soft);color:var(--blue-ink);}
+  .l-yellow{background:#fef6e7;color:#b45309;} .l-red{background:#fdeceb;color:#c0322b;} .l-green{background:#e9f9ef;color:#15803d;}
+
+  /* node detail popover */
+  .detail{
+    position:absolute;width:262px;background:#fff;border:1px solid var(--border);
+    border-radius:14px;box-shadow:0 8px 30px rgba(20,20,30,.16);padding:14px;z-index:30;
+    font-size:12px;color:#3f3f46;display:none;
+  }
+  .detail.show{display:block;}
+  .detail h4{margin:0 0 2px;font-size:13.5px;}
+  .detail .dlab{font-size:9.5px;font-weight:800;letter-spacing:.05em;color:var(--faint);text-transform:uppercase;margin:11px 0 4px;}
+  .detail ul{margin:0;padding-left:16px;line-height:1.6;}
+  .detail .prompt{background:#f6f7f9;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11px;color:#475569;cursor:pointer;}
+  .detail .prompt:hover{background:#eef4ff;border-color:#c9ddff;color:var(--blue-ink);}
+  .detail .close{position:absolute;top:10px;right:12px;color:var(--faint);cursor:pointer;font-size:16px;line-height:1;}
+
+  /* ---------- Chat panel ---------- */
+  .chat-head{display:flex;align-items:center;gap:9px;padding:12px 16px;border-bottom:1px solid var(--border);flex-shrink:0;}
+  .chat-head .ai{width:26px;height:26px;border-radius:8px;background:linear-gradient(135deg,#3b82f6,#6366f1);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:12px;}
+  .chat-head .ct{font-weight:800;font-size:13.5px;}
+  .chat-head .cs{font-size:11px;color:var(--green);display:flex;align-items:center;gap:5px;}
+  .chat-head .cs i{width:6px;height:6px;border-radius:50%;background:var(--green);display:inline-block;}
+  .chat-body{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px;}
+  .msg{max-width:84%;font-size:12.5px;line-height:1.55;border-radius:13px;padding:10px 13px;}
+  .msg.bot{background:#f5f5f7;color:#27272a;border-bottom-left-radius:4px;align-self:flex-start;}
+  .msg.user{background:var(--blue);color:#fff;border-bottom-right-radius:4px;align-self:flex-end;}
+  .msg.bot .mh{font-size:10px;font-weight:800;color:var(--dim);margin-bottom:3px;}
+  .msg code{font-family:'JetBrains Mono',monospace;font-size:11px;background:#e7e7ec;padding:1px 5px;border-radius:5px;}
+  .quick{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 10px;flex-shrink:0;}
+  .chip{font-size:11px;font-weight:600;border:1px solid var(--border-strong);background:#fff;color:#52525b;border-radius:20px;padding:6px 11px;cursor:pointer;transition:.13s;}
+  .chip:hover{background:var(--blue-soft);border-color:#bcd4ff;color:var(--blue-ink);}
+  .chat-input{display:flex;align-items:center;gap:8px;padding:11px 14px;border-top:1px solid var(--border);flex-shrink:0;}
+  .chat-input input{flex:1;border:1px solid var(--border-strong);border-radius:11px;padding:11px 14px;font-family:inherit;font-size:13px;outline:none;color:var(--ink);}
+  .chat-input input:focus{border-color:var(--blue);box-shadow:0 0 0 3px var(--blue-soft);}
+  .send{width:38px;height:38px;border-radius:11px;background:var(--blue);border:none;color:#fff;font-size:16px;cursor:pointer;flex-shrink:0;}
+  .send:hover{background:#2f72e6;}
+
+  /* ---------- Preview modal ---------- */
+  .overlay{position:fixed;inset:0;background:rgba(20,20,28,.42);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;z-index:80;}
+  .overlay.show{display:flex;}
+  .modal{width:min(880px,92vw);height:min(640px,88vh);background:#fff;border-radius:18px;box-shadow:0 24px 70px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden;}
+  .modal-head{display:flex;align-items:center;gap:14px;padding:14px 18px;border-bottom:1px solid var(--border);}
+  .modal-head .mt{font-weight:800;font-size:15px;}
+  .seg{margin-left:6px;display:flex;background:#f1f1f4;border-radius:9px;padding:3px;}
+  .seg button{border:none;background:transparent;font-family:inherit;font-size:12px;font-weight:700;color:var(--dim);padding:6px 14px;border-radius:7px;cursor:pointer;}
+  .seg button.on{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.08);}
+  .modal-head .close{margin-left:auto;font-size:22px;color:var(--faint);cursor:pointer;line-height:1;}
+  .modal-body{flex:1;overflow:auto;background:#f7f7f9;}
+  /* HTML preview = InDesign-ish page */
+  .page{background:#fff;max-width:620px;margin:26px auto;padding:54px 60px;box-shadow:0 2px 14px rgba(0,0,0,.10);min-height:80%;font-family:'Manrope',serif;}
+  .page h1{font-size:26px;margin:0 0 6px;text-align:center;letter-spacing:-.02em;}
+  .page .authors{text-align:center;color:#52525b;font-size:13px;margin-bottom:22px;}
+  .page h2{font-size:16px;border-bottom:1px solid #e4e4e7;padding-bottom:5px;margin:26px 0 10px;}
+  .page p{font-size:13px;line-height:1.75;color:#27272a;margin:0 0 12px;text-align:justify;}
+  .page .abs{background:#f6f7f9;border-left:3px solid var(--blue);padding:12px 16px;font-size:12.5px;color:#3f3f46;border-radius:0 8px 8px 0;margin-bottom:18px;}
+  .page .fig{margin:16px 0;text-align:center;}
+  .page .fig .ph{height:120px;background:repeating-linear-gradient(45deg,#eef0f3,#eef0f3 10px,#e6e8ec 10px,#e6e8ec 20px);border-radius:8px;display:flex;align-items:center;justify-content:center;color:#9a9aa3;font-size:12px;}
+  .page .cap{font-size:11px;color:#71717a;margin-top:6px;}
+  .page .refs{font-size:12px;color:#3f3f46;line-height:1.7;}
+  .xmlview{padding:24px 30px;font-family:'JetBrains Mono',monospace;font-size:12px;line-height:1.65;color:#2b2b33;white-space:pre-wrap;}
+  .xmlview .tg{color:var(--blue-ink);} .xmlview .at{color:#9a6700;} .xmlview .vl{color:#22863a;}
+  /* ---------- Landing page ---------- */
+  #landing{position:fixed;inset:0;background:#fff;z-index:90;display:flex;align-items:center;justify-content:center;padding:40px;}
+  #landing.hide{display:none;}
+  .land-grid{width:100%;max-width:1120px;display:grid;grid-template-columns:1fr 1fr;gap:64px;align-items:center;}
+  .land-preview{position:relative;width:470px;height:380px;margin:0 auto;}
+  .lp-node{position:absolute;width:138px;background:#fff;border:1px solid #e4e4e7;border-radius:12px;
+    box-shadow:0 1px 2px rgba(20,20,30,.05),0 6px 18px rgba(20,20,30,.06);opacity:0;transform:translateY(10px);
+    animation:lpFade .5s ease forwards;}
+  .lp-node.tint{background:#fffaf2;border-color:#fde9c8;}
+  .lp-node .row{display:flex;align-items:center;gap:8px;padding:9px 12px;}
+  .lp-ic{width:24px;height:24px;border-radius:9px;display:flex;align-items:center;justify-content:center;background:#eff4ff;color:#3b82f6;font-size:13px;flex-shrink:0;}
+  .lp-node.tint .lp-ic{background:#fdf3e0;color:#d28a16;}
+  .lp-node .lbl{font-size:12px;font-weight:600;color:#3f3f46;letter-spacing:-.01em;}
+  .lp-line{stroke:#3b82f6;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:lpDraw .7s ease forwards;}
+  @keyframes lpDraw{to{stroke-dashoffset:0;}}
+  @keyframes lpFade{to{opacity:1;transform:translateY(0);}}
+  .land-title{font-size:64px;line-height:1;font-weight:800;letter-spacing:-.03em;color:#18181b;}
+  .land-desc{margin-top:28px;font-size:19px;line-height:1.6;color:#3f3f46;max-width:460px;min-height:120px;}
+  .land-cursor{display:inline-block;width:2px;height:20px;vertical-align:-3px;margin-left:1px;background:#27272a;}
+  .land-cursor.blink{animation:lpBlink 1s steps(1) infinite;}
+  @keyframes lpBlink{0%,50%{opacity:1;}50.01%,100%{opacity:0;}}
+  .upload-box{margin-top:32px;max-width:440px;width:100%;border:2px dashed #d4d4d8;border-radius:16px;
+    background:#fff;padding:34px 24px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;transition:.15s;}
+  .upload-box:hover{border-color:#a1a1aa;}
+  .upload-box.drag{border-color:#60a5fa;background:#eff6ff;}
+  .upload-ic{width:44px;height:44px;border-radius:12px;background:#f1f1f4;color:#71717a;display:flex;align-items:center;justify-content:center;margin-bottom:4px;font-size:20px;}
+  .upload-box.drag .upload-ic{background:#dbeafe;color:#2563eb;}
+  .upload-t{font-size:15px;font-weight:700;color:#27272a;}
+  .upload-s{font-size:12.5px;color:#a1a1aa;}
+</style>
+</head>
+<body>
+
+<!-- LANDING PAGE -->
+<div id="landing">
+  <div class="land-grid">
+    <!-- left: animated workflow preview -->
+    <div>
+      <div class="land-preview" id="land-preview">
+        <svg width="470" height="380" viewBox="0 0 470 380" style="position:absolute;inset:0;pointer-events:none;">
+          <path class="lp-line" pathLength="1" style="animation-delay:0s"    d="M 77 90 C 158 90, 158 38, 239 38"/>
+          <path class="lp-line" pathLength="1" style="animation-delay:.22s"  d="M 239 38 C 316 38, 316 98, 393 98"/>
+          <path class="lp-line" pathLength="1" style="animation-delay:.44s"  d="M 393 98 C 309 98, 309 230, 219 230"/>
+          <path class="lp-line" pathLength="1" style="animation-delay:.66s"  d="M 219 230 C 305 230, 305 270, 381 270"/>
+        </svg>
+        <div class="lp-node" style="left:8px;top:70px;animation-delay:.55s"><div class="row"><span class="lp-ic">📄</span><span class="lbl">Input LaTeX</span></div></div>
+        <div class="lp-node" style="left:170px;top:18px;animation-delay:.68s"><div class="row"><span class="lp-ic">🔍</span><span class="lbl">Parse Structure</span></div></div>
+        <div class="lp-node" style="left:324px;top:78px;animation-delay:.81s"><div class="row"><span class="lp-ic">🏷️</span><span class="lbl">Map Tags</span></div></div>
+        <div class="lp-node tint" style="left:150px;top:210px;animation-delay:.94s"><div class="row"><span class="lp-ic">⟨⟩</span><span class="lbl">Generate XML</span></div></div>
+        <div class="lp-node tint" style="left:312px;top:250px;animation-delay:1.07s"><div class="row"><span class="lp-ic">✓</span><span class="lbl">Validate XML</span></div></div>
+      </div>
+    </div>
+    <!-- right: title + typing + upload -->
+    <div>
+      <h1 class="land-title">LaTeX2XML</h1>
+      <p class="land-desc"><span id="typed"></span><span class="land-cursor" id="cursor"></span></p>
+      <div class="upload-box" id="upbox">
+        <span class="upload-ic">⬆</span>
+        <span class="upload-t">Upload LaTeX File</span>
+        <span class="upload-s">Click or drag .tex file here (Reference.bib 함께 선택 가능)</span>
+      </div>
+      <input type="file" id="fileinput" accept=".tex,.bib" multiple style="display:none"/>
+      <p id="uperr" style="margin-top:8px;font-size:12px;color:#ef4444;display:none;"></p>
+    </div>
+  </div>
+</div>
+
+<div class="app" style="display:none">
+
+  <!-- LEFT: VSCode-like editor -->
+  <section class="panel ide">
+    <div class="ide-bar">
+      <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+      <span class="ide-title">XML 변환 — latex_to_indesign_xml.py</span>
+    </div>
+    <div class="ide-body">
+      <div class="explorer">
+        <div class="ex-head">EXPLORER</div>
+        <div class="ex-item folder">▾ 📁 latex-to-indesign</div>
+        <div class="ex-item folder" style="padding-left:24px;">▾ 📁 python</div>
+        <div class="ex-item active" style="padding-left:38px;"><span class="ex-ic">🐍</span>latex_to_indesign_xml_adr_paths.py</div>
+        <div class="ex-item" style="padding-left:38px;"><span class="ex-ic">🐍</span>validate.py</div>
+        <div class="ex-item" style="padding-left:38px;"><span class="ex-ic">🐍</span>preview.py</div>
+        <div class="ex-item folder" style="padding-left:24px;">▸ 📁 webview</div>
+        <div class="ex-item folder" style="padding-left:24px;">▾ 📁 sample_files</div>
+        <div class="ex-item" id="ex-tex" style="padding-left:38px;"><span class="ex-ic">📄</span>adr_main_author.tex</div>
+        <div class="ex-item" style="padding-left:38px;"><span class="ex-ic">📄</span>Reference.bib</div>
+        <div class="ex-item" style="padding-left:38px;"><span class="ex-ic">📄</span>main_indesign.xml</div>
+      </div>
+      <div class="editor-wrap">
+        <div class="tabs">
+          <div class="tab active">🐍 latex_to_indesign_xml_adr_paths.py <span class="x">✕</span></div>
+          <div class="tab" id="tab-tex">📄 adr_main_author.tex</div>
+        </div>
+        <div class="code" id="code"></div>
+        <div class="terminal">
+          <div class="term-tabs"><span>문제</span><span>출력</span><span class="on">터미널</span><span>포트</span></div>
+          <div class="term-body" id="term-body">
+            <div class="ok">파일을 업로드하면 여기에 실제 변환 로그가 표시됩니다.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT -->
+  <div class="right-col">
+
+    <!-- Workflow canvas -->
+    <section class="panel">
+      <div class="canvas-head">
+        <div>
+          <div class="title">변환 워크플로우</div>
+          <div class="sub">LaTeX → InDesign XML · 단계별 체크리스트</div>
+        </div>
+        <div class="head-actions">
+          <button class="btn" id="btn-reset">↺ 초기화</button>
+          <button class="btn" id="btn-download" style="display:none">⬇ XML 다운로드</button>
+          <button class="btn primary" id="btn-preview">▷ Live Preview</button>
+        </div>
+      </div>
+      <div class="canvas">
+        <div class="board" id="board">
+          <svg class="links" id="links"></svg>
+          <!-- nodes injected by JS -->
+          <div class="detail" id="detail"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Chat panel -->
+    <section class="panel">
+      <div class="chat-head">
+        <div class="ai">G</div>
+        <div>
+          <div class="ct">GPT 변환 도우미</div>
+          <div class="cs"><i></i> 선택된 노드: <b id="ctx-node" style="margin-left:3px;">XML 검증</b></div>
+        </div>
+      </div>
+      <div class="chat-body" id="chat">
+        <div class="msg bot"><div class="mh">GPT</div>안녕하세요! 방금 올린 <b>.tex</b> 파일이 실제로 변환되었어요. 오른쪽 위 <b>Live Preview</b> 로 결과 XML을 보고 <b>XML 다운로드</b> 로 저장할 수 있어요.</div>
+        <div class="msg bot"><div class="mh">GPT</div>워크플로우 노드 색으로 단계 상태를 볼 수 있고, 문제가 있으면 빨간 <b>Error Node</b>가 나타나 원인과 수정 방향을 알려줍니다.</div>
+      </div>
+      <div class="quick" id="quick"></div>
+      <div class="chat-input">
+        <input id="cinput" placeholder="무엇이든 물어보세요…"/>
+        <button class="send" id="btn-send">↑</button>
+      </div>
+    </section>
+
+  </div>
+</div>
+
+<!-- Preview modal -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <div class="modal-head">
+      <span class="mt">Live Preview</span>
+      <div class="seg">
+        <button class="on" id="seg-html">HTML 미리보기</button>
+        <button id="seg-xml">XML 소스</button>
+        <button id="seg-map">태그 매핑</button>
+      </div>
+      <span class="close" id="modal-close">×</span>
+    </div>
+    <div class="modal-body">
+      <div id="view-html">
+        <div class="page">
+          <h1>Archives of Design Research</h1>
+          <div class="authors">조태희, 김민준 · Department of Design</div>
+          <div class="abs"><b>Abstract.</b> 본 연구는 LaTeX 원고를 InDesign용 플랫 XML로 자동 변환하는 워크플로우를 제안한다. 구조 분석과 태그 매핑을 통해 편집 자동화를 달성한다.</div>
+          <h2>1. Introduction</h2>
+          <p>학술지 편집 과정에서 LaTeX 원고를 InDesign으로 옮기는 작업은 반복적이고 오류가 잦다. 본 도구는 이 과정을 단계별 체크리스트로 시각화한다 [1].</p>
+          <div class="fig"><div class="ph">Figure 1 — 변환 파이프라인</div><div class="cap">그림 1. LaTeX에서 XML까지의 변환 흐름</div></div>
+          <h2>2. Method</h2>
+          <p>pre-check, parse, tag mapping, XML generation, validation, export의 6단계로 구성하며 각 단계의 산출물을 검증한다.</p>
+          <h2>References</h2>
+          <div class="refs">[1] Kim, M. (2024). XML workflows for editorial automation.<br>[2] Cho, T. (2023). Structured manuscripts in InDesign.</div>
+        </div>
+      </div>
+      <div id="view-xml" class="xmlview" style="display:none;"></div>
+      <div id="view-map" style="display:none;padding:24px 30px;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------------- Sample Python code (left editor) ---------------- */
+const codeLines = [
+  ['cm','#!/usr/bin/env python3'],
+  ['cm','# -*- coding: utf-8 -*-'],
+  ['cm','"""LaTeX -> InDesign XML converter'],
+  ['cm','   \\cite{key} -> [n] using CITATION_MAP from Reference.bib."""'],
+  ['plain',''],
+  ['mix',[['kw','from '],['plain','__future__ '],['kw','import '],['plain','annotations']]],
+  ['mix',[['kw','import '],['plain','argparse, html, re']]],
+  ['mix',[['kw','from '],['plain','pathlib '],['kw','import '],['ty','Path']]],
+  ['plain',''],
+  ['mix',[['plain','CITATION_MAP: dict[str, '],['ty','int'],['plain','] = {}']]],
+  ['plain',''],
+  ['mix',[['kw','def '],['fn','format_citation_keys'],['plain','(keys_text: '],['ty','str'],['plain',') -> '],['ty','str'],['plain',':']]],
+  ['mix',[['plain','    keys = [k.strip() '],['kw','for'],['plain',' k '],['kw','in'],['plain',' keys_text.split('],['st','","'],['plain',')]']]],
+  ['mix',[['plain','    labels = []']]],
+  ['mix',[['plain','    '],['kw','for'],['plain',' key '],['kw','in'],['plain',' keys:']]],
+  ['mix',[['plain','        '],['kw','if'],['plain',' key '],['kw','in'],['plain',' CITATION_MAP:']]],
+  ['mix',[['plain','            labels.append(str(CITATION_MAP[key]))']]],
+  ['mix',[['plain','        '],['kw','else'],['plain',':']]],
+  ['mix',[['plain','            labels.append(key)   '],['cm','# 누락 키는 [key] 로 노출']]],
+  ['mix',[['plain','    '],['kw','return'],['plain',' '],['st','"["'],['plain',' + '],['st','", "'],['plain','.join(labels) + '],['st','"]"']]],
+  ['plain',''],
+  ['mix',[['kw','def '],['fn','build_xml'],['plain','(...) -> '],['ty','str'],['plain',':']]],
+  ['mix',[['plain','    out = ['],['st','"<Article>"'],['plain',']']]],
+  ['mix',[['plain','    out.append(tag('],['st','"Title"'],['plain',', title_text))']]],
+  ['mix',[['plain','    '],['kw','for'],['plain',' sec_title, paras '],['kw','in'],['plain',' sections:']]],
+  ['mix',[['plain','        out.append(tag('],['st','"SectionTitle"'],['plain',', sec_title))']]],
+  ['mix',[['plain','    out.append(tag('],['st','"ReferenceTitle"'],['plain',', '],['st','"References"'],['plain','))']]],
+  ['mix',[['plain','    out.append('],['st','"</Article>"'],['plain',')']]],
+];
+function renderCode(){
+  const c = document.getElementById('code');
+  c.innerHTML = codeLines.map((l,i)=>{
+    let inner='';
+    if(l[0]==='mix'){ inner = l[1].map(p=>`<span class="${p[0]}">${esc(p[1])}</span>`).join(''); }
+    else if(l[0]==='plain'){ inner = esc(l[1]||''); }
+    else { inner = `<span class="${l[0]}">${esc(l[1])}</span>`; }
+    return `<div class="ln"><span class="num">${i+1}</span><span class="txt">${inner||' '}</span></div>`;
+  }).join('');
+}
+function esc(s){return (s+'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+/* ---------------- Workflow nodes ---------------- */
+const STATUS = {
+  notStarted:{c:'s-gray', l:'l-gray',  t:'대기'},
+  progress:  {c:'s-blue', l:'l-blue',  t:'진행중'},
+  warning:   {c:'s-yellow',l:'l-yellow',t:'경고'},
+  error:     {c:'s-red',  l:'l-red',   t:'오류'},
+  complete:  {c:'s-green',l:'l-green', t:'완료'},
+};
+
+const nodes = [
+  {id:'input', x:40,  y:30,  title:'LaTeX 입력 · pre-check', status:'complete',
+   checks:[['.tex utf-8 로 읽기',1],['author/front-matter .tex 사용',1],['Reference.bib 경로 찾기',1]],
+   detail:{ check:['input .tex 가 utf-8 로 열리는지','별도 author .tex 가 제목·저자에 쓰이는지','\\addbibresource 또는 같은 폴더의 Reference.bib 를 찾았는지'],
+            err:['파일 경로/권한 오류','인코딩 깨짐(cp949)','Reference.bib 없음 → 인용 번호 미생성'],
+            prompt:'이 .tex 의 인코딩과 Reference.bib 연결 상태를 점검하고, \\cite 가 번호로 바뀔 수 있는지 알려줘.'}},
+
+  {id:'parse', x:330, y:30, title:'구조 분석 · parse', status:'complete',
+   checks:[['마커로 Title/Authors/Abstract/Keywords 추출',1],['본문(Introduction) 블록 추출',1],['figure → @@FIGURE 플레이스홀더',1],['table → @@TABLE 플레이스홀더',1]],
+   detail:{ check:["'% ===== Introduction =====' 마커가 있는지","figure/table 이 placeholder 로 치환됐는지","parse_main_sections 가 섹션·단락·리스트로 분해했는지"],
+            err:['ValueError: Could not find main body (마커 없음)','캡션 없는 figure','tabular 행 파싱 어긋남'],
+            prompt:"본문 마커('% ===== Introduction =====')가 없을 때 extract_main_block 이 어떻게 처리하는지 설명해줘."}},
+
+  {id:'map', x:620, y:30, title:'태그 매핑', status:'progress',
+   checks:[['\\section → <SectionTitle>',1],['figure → <FigureImage>+<FigureCaption>',1],['table → <TableCaption>+<TableRow>',0],['\\cite → [n] (CITATION_MAP)',0]],
+   detail:{ check:['LaTeX 요소 ↔ 실제 출력 태그 매핑이 맞는지','리스트가 Bullet/Numbered 로 매핑되는지'],
+            err:['정의되지 않은 LaTeX 명령어','미해결 \\cite 키 → [key] 로 노출'],
+            prompt:'아래 매핑표 기준으로, 이 .tex 에서 InDesign 태그로 안 바뀌는 요소가 있는지 확인해줘.'}},
+
+  {id:'gen', x:185, y:240, title:'XML 생성 · build_xml', status:'progress',
+   checks:[['<Article> 안에 평면 태그 배치',1],['단락 뒤 <Spacer>, 구분 <DividerLine/>',1],['연속 Spacer 중복 제거',0]],
+   detail:{ check:['태그 순서가 build_xml 과 같은지(Title→Abstract→Keywords→Section…→References)','특수문자가 xml_escape 되는지'],
+            err:['TableRow 셀 탭(\\t) 구분 누락','Body/Reference 에 리스트 항목이 잘못 섞임'],
+            prompt:'build_xml 이 만든 XML의 태그 순서가 원고 구조와 일치하는지 비교해줘.'}},
+
+  {id:'valid', x:475, y:240, title:'XML 검증 · safety pass', status:'error',
+   checks:[['미해결 인용 키 [key] 없음',0],['리스트 항목 Body/Reference 오분류 교정',1],['tag counts 가 0 이 아님',1]],
+   detail:{ check:['남아있는 [citekey] 가 없는지','enforce_body_list_tags_before_references 통과','FigureCaption/Reference 등 tag counts 가 0 이 아닌지'],
+            err:['미해결 \\cite 키','리스트 항목이 <Body>/<Reference> 로 잘못 들어감'],
+            prompt:'출력 XML에서 [로 시작하는 미해결 인용 키를 찾아 어느 \\cite 인지 알려줘.'}},
+
+  {id:'fix', x:475, y:430, title:'참조 키 미해결', status:'error', isError:true,
+   error:{ msg:'Citation key not in Reference.bib → [kim2004analysis]',
+           cause:'\\cite{kim2004analysis} 의 키가 Reference.bib 에 없어 CITATION_MAP 에 없습니다. 숫자 대신 [kim2004analysis] 가 그대로 출력됩니다(의도된 노출).',
+           fix:'Reference.bib 에 해당 항목을 추가하거나 \\cite 의 키 철자를 맞추세요.',
+           code:'for key in keys:\n    if key in CITATION_MAP:\n        labels.append(str(CITATION_MAP[key]))\n    else:\n        labels.append(key)   # 누락 키는 [key] 로 노출'}},
+
+  {id:'preview', x:185, y:600, title:'export · Live Preview', status:'notStarted',
+   checks:[['<stem>_indesign.xml 저장',0],['HTML 미리보기 생성',0],['InDesign 가져오기 확인',0]],
+   detail:{ check:['저장 파일명이 <input_stem>_indesign.xml 인지','콘솔 tag counts 가 기대치와 맞는지'],
+            err:['쓰기 권한 없음','InDesign import 시 인코딩 오류'],
+            prompt:'이 XML이 InDesign 가져오기에 적합한 플랫 구조인지 확인해줘.'}},
+];
+
+// base connections: [from, to]
+const baseLinks = [
+  ['input','parse'],['parse','map'],['map','gen'],
+  ['gen','valid'],['valid','preview'],
+];
+function currentLinks(){
+  return showError ? baseLinks.concat([[errorFrom,'fix']]) : baseLinks;
+}
+
+const NW=210, EW=228;
+function nodeRect(n){ const w=n.isError?EW:NW; return {x:n.x,y:n.y,w}; }
+
+function renderNodes(){
+  const board=document.getElementById('board');
+  // remove old node els (keep svg + detail)
+  board.querySelectorAll('.node').forEach(e=>e.remove());
+  nodes.forEach(n=>{
+    if(n.isError && !showError) return;            // hide error node until a real error
+    if(n.isError){                                  // place under the stage that errored
+      const src=nodes.find(x=>x.id===errorFrom);
+      if(src){ n.x=src.x; n.y=src.y+190; }
+    }
+    const s=STATUS[n.status];
+    const el=document.createElement('div');
+    el.className='node'+(n.isError?' error-node':'');
+    el.style.left=n.x+'px'; el.style.top=n.y+'px';
+    el.dataset.id=n.id;
+    if(n.isError){
+      el.innerHTML=`
+        <div class="node-head"><span class="stat ${s.c}"></span>
+          <span class="nt">⚠ ${n.title}</span>
+          <span class="st-label ${s.l}">${s.t}</span></div>
+        <div class="err-body">
+          <div class="lab">오류 메시지</div><code style="font-size:10px;">${esc(n.error.msg)}</code>
+          <div class="lab">원인 추정</div>${n.error.cause}
+          <div class="lab">수정 방향</div>${n.error.fix}
+          <div class="lab">Python 코드</div>
+          <div class="err-code">${esc(n.error.code)}</div>
+        </div>`;
+    } else {
+      const checks=n.checks.map((c,i)=>`
+        <div class="check ${c[1]?'done':''}" data-idx="${i}">
+          <span class="box">${c[1]?'✓':''}</span><span>${c[0]}</span></div>`).join('');
+      el.innerHTML=`
+        <div class="node-head"><span class="stat ${s.c}"></span>
+          <span class="nt">${n.title}</span>
+          <span class="st-label ${s.l}">${s.t}</span></div>
+        <div class="checklist">${checks}</div>`;
+    }
+    el.addEventListener('click',(ev)=>{
+      const chk = ev.target.closest('.check');
+      if(chk){ ev.stopPropagation(); toggleCheck(n.id, parseInt(chk.dataset.idx,10)); return; }
+      selectNode(n.id);
+    });
+    board.appendChild(el);
+  });
+  drawLinks();
+}
+
+function anchor(n,side){
+  const r=nodeRect(n);
+  const el=document.querySelector(`.node[data-id="${n.id}"]`);
+  const h=el?el.offsetHeight:90;
+  if(side==='out') return {x:r.x+r.w/2, y:r.y+h};
+  return {x:r.x+r.w/2, y:r.y};
+}
+function drawLinks(){
+  const svg=document.getElementById('links');
+  svg.innerHTML='';
+  currentLinks().forEach(([a,b])=>{
+    const na=nodes.find(n=>n.id===a), nb=nodes.find(n=>n.id===b);
+    const p1=anchor(na,'out'), p2=anchor(nb,'in');
+    const dy=Math.max(40,(p2.y-p1.y)/2);
+    const d=`M ${p1.x} ${p1.y} C ${p1.x} ${p1.y+dy}, ${p2.x} ${p2.y-dy}, ${p2.x} ${p2.y}`;
+    const isErr=(b==='fix');
+    const path=document.createElementNS('http://www.w3.org/2000/svg','path');
+    path.setAttribute('d',d);
+    path.setAttribute('fill','none');
+    path.setAttribute('stroke',isErr?'#ef4444':'#3b82f6');
+    path.setAttribute('stroke-width','2');
+    path.setAttribute('opacity',isErr?'.85':'.7');
+    if(isErr) path.setAttribute('stroke-dasharray','5 4');
+    svg.appendChild(path);
+    // arrow dot
+    const dot=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    dot.setAttribute('cx',p2.x);dot.setAttribute('cy',p2.y);dot.setAttribute('r','3.2');
+    dot.setAttribute('fill',isErr?'#ef4444':'#3b82f6');
+    svg.appendChild(dot);
+  });
+}
+
+/* ---------------- interactions ---------------- */
+let selected='valid';
+function toggleCheck(id,i){
+  const n=nodes.find(n=>n.id===id);
+  n.checks[i][1]=n.checks[i][1]?0:1;
+  // recompute status
+  const total=n.checks.length, done=n.checks.filter(c=>c[1]).length;
+  if(n.status!=='error'){
+    n.status = done===0?'notStarted' : done===total?'complete':'progress';
+  }
+  renderNodes(); selectNode(id);
+}
+function resetChecks(){
+  nodes.forEach(n=>{ if(n.checks) n.checks.forEach(c=>c[1]=0); if(!n.isError) n.status='notStarted'; });
+  nodes.find(n=>n.id==='input').status='notStarted';
+  renderNodes(); hideDetail();
+}
+
+function selectNode(id){
+  selected=id;
+  document.querySelectorAll('.node').forEach(e=>e.classList.toggle('sel',e.dataset.id===id));
+  const n=nodes.find(n=>n.id===id);
+  document.getElementById('ctx-node').textContent=n.title;
+  showDetail(n);
+}
+function showDetail(n){
+  const d=document.getElementById('detail');
+  if(n.isError){ hideDetail(); return; }
+  const r=nodeRect(n);
+  let left=n.x+r.w+16, top=n.y;
+  if(left+262>920) left=Math.max(8,n.x-262-16);
+  d.style.left=left+'px'; d.style.top=top+'px';
+  d.innerHTML=`
+    <span class="close" data-act="close">×</span>
+    <h4>${n.title}</h4>
+    <div class="dlab">확인할 항목</div><ul>${n.detail.check.map(x=>`<li>${x}</li>`).join('')}</ul>
+    <div class="dlab">발생 가능한 오류</div><ul>${n.detail.err.map(x=>`<li>${x}</li>`).join('')}</ul>
+    <div class="dlab">GPT 프롬프트 예시</div>
+    <div class="prompt" data-act="prompt">${n.detail.prompt}</div>`;
+  d.classList.add('show');
+}
+function hideDetail(){document.getElementById('detail').classList.remove('show');}
+function usePrompt(el){ document.getElementById('cinput').value=el.textContent; document.getElementById('cinput').focus(); }
+
+/* ---------------- chat ---------------- */
+const QUICK=['이 단계 설명하기','오류 원인 분석하기','Python 코드 수정하기','XML 태그 매핑 수정하기','InDesign용 구조로 변환하기'];
+function renderQuick(){
+  document.getElementById('quick').innerHTML=QUICK.map((q,i)=>`<button class="chip" data-q="${i}">${q}</button>`).join('');
+}
+const REPLY={
+ '이 단계 설명하기':'현재 <b>{n}</b> 단계는 LaTeX 원고를 InDesign용 평면 XML로 옮기는 과정의 한 부분이에요. 체크리스트 항목을 위에서부터 확인하면 됩니다.',
+ '오류 원인 분석하기':'감지된 오류: <code>Citation key not in Reference.bib → [kim2004analysis]</code> — 해당 키가 <code>Reference.bib</code> 에 없어 번호 대신 <code>[kim2004analysis]</code> 가 그대로 출력됐어요. 빨간 Error Node를 확인하세요.',
+ 'Python 코드 수정하기':'누락 키는 의도적으로 <code>[key]</code> 로 남깁니다. 해결하려면 <code>Reference.bib</code> 에 항목을 추가하거나 <code>\\cite</code> 키 철자를 맞추세요.',
+ 'XML 태그 매핑 수정하기':'미체크 매핑 <code>table → &lt;TableCaption&gt;+&lt;TableRow&gt;</code>, <code>\\cite → [n]</code> 가 남아 있어요. Live Preview의 “태그 매핑” 탭에서 전체 매핑표를 볼 수 있어요.',
+ 'InDesign용 구조로 변환하기':'이 스크립트는 이미 <code>&lt;Article&gt;</code> 아래 평면 구조로 출력하고, 단락은 <code>&lt;Spacer&gt; &lt;/Spacer&gt;</code>, 구분은 <code>&lt;DividerLine/&gt;</code> 로 처리합니다. 그대로 InDesign 가져오기에 적합해요.',
+};
+function quickAsk(q){
+  addMsg('user',q);
+  const n=nodes.find(n=>n.id===selected);
+  setTimeout(()=>addMsg('bot',(REPLY[q]||'').replace('{n}',n?n.title:'선택된')),350);
+}
+function sendMsg(){
+  const i=document.getElementById('cinput'); const v=i.value.trim(); if(!v)return;
+  addMsg('user',v); i.value='';
+  setTimeout(()=>addMsg('bot','현재 선택된 <b>'+(nodes.find(n=>n.id===selected)?.title||'')+'</b> 노드와 오류 정보를 함께 분석했어요. (데모 응답)'),350);
+}
+function addMsg(role,html){
+  const c=document.getElementById('chat');
+  const m=document.createElement('div'); m.className='msg '+role;
+  m.innerHTML=(role==='bot'?'<div class="mh">GPT</div>':'')+html;
+  c.appendChild(m); c.scrollTop=c.scrollHeight;
+}
+
+/* ---------------- preview modal ---------------- */
+const XML_SRC=`<span class="tg">&lt;?xml version="1.0" encoding="UTF-8"?&gt;</span>
+<span class="tg">&lt;Article&gt;</span>
+  <span class="tg">&lt;Title&gt;</span>Archives of Design Research<span class="tg">&lt;/Title&gt;</span>
+  <span class="tg">&lt;DividerLine/&gt;</span>
+  <span class="tg">&lt;Spacer&gt;</span> <span class="tg">&lt;/Spacer&gt;</span>
+  <span class="tg">&lt;AuthorLine&gt;</span>조태희, 김민준<span class="tg">&lt;/AuthorLine&gt;</span>
+  <span class="tg">&lt;Affiliation&gt;</span>Department of Design, ADR University<span class="tg">&lt;/Affiliation&gt;</span>
+  <span class="tg">&lt;AbstractTitle&gt;</span>Abstract<span class="tg">&lt;/AbstractTitle&gt;</span>
+  <span class="tg">&lt;AbstractSectionTitle&gt;</span>Background<span class="tg">&lt;/AbstractSectionTitle&gt;</span>
+  <span class="tg">&lt;AbstractBody&gt;</span>본 연구는 LaTeX 원고를 InDesign용 평면 XML로 변환한다.<span class="tg">&lt;/AbstractBody&gt;</span>
+  <span class="tg">&lt;KeywordsTitle&gt;</span>Keywords<span class="tg">&lt;/KeywordsTitle&gt;</span>
+  <span class="tg">&lt;KeywordsBody&gt;</span>LaTeX, InDesign, XML<span class="tg">&lt;/KeywordsBody&gt;</span>
+  <span class="tg">&lt;SectionTitle&gt;</span>1. Introduction<span class="tg">&lt;/SectionTitle&gt;</span>
+  <span class="tg">&lt;Body&gt;</span>학술지 편집에서 LaTeX 원고를 InDesign으로 옮기는 작업은 반복적이다 [1].<span class="tg">&lt;/Body&gt;</span>
+  <span class="tg">&lt;FigureImage&gt;</span>figures/fig1.png<span class="tg">&lt;/FigureImage&gt;</span>
+  <span class="tg">&lt;FigureCaption&gt;</span>그림 1. 변환 흐름<span class="tg">&lt;/FigureCaption&gt;</span>
+  <span class="tg">&lt;SectionTitle&gt;</span>2. Method<span class="tg">&lt;/SectionTitle&gt;</span>
+  <span class="tg">&lt;TableCaption&gt;</span>표 1. 태그 매핑<span class="tg">&lt;/TableCaption&gt;</span>
+  <span class="tg">&lt;TableRow&gt;</span>LaTeX	InDesign 태그<span class="tg">&lt;/TableRow&gt;</span>
+  <span class="tg">&lt;ReferenceTitle&gt;</span>References<span class="tg">&lt;/ReferenceTitle&gt;</span>
+  <span class="tg">&lt;Reference&gt;</span>1. Kim, M. (2024). …<span class="tg">&lt;/Reference&gt;</span>
+<span class="tg">&lt;/Article&gt;</span>`;
+
+const TAG_MAP=[
+ ['title / Title 블록','&lt;Title&gt;'],['authors 블록','&lt;AuthorLine&gt; + &lt;Affiliation&gt;'],
+ ['footnote(교신·지원)','&lt;CorrespondingAuthor&gt; / &lt;FundingInfo&gt;'],
+ ['abstract','&lt;AbstractTitle&gt;/&lt;AbstractSectionTitle&gt;/&lt;AbstractBody&gt;'],
+ ['keywords','&lt;KeywordsTitle&gt; / &lt;KeywordsBody&gt;'],['\\section','&lt;SectionTitle&gt;'],
+ ['하위 절','&lt;SectiononeTitle&gt; / &lt;SectiontwoTitle&gt;'],['본문 단락','&lt;Body&gt; (+ &lt;Spacer&gt;)'],
+ ['itemize','&lt;BulletItem&gt; / &lt;SubBulletItem&gt;'],['enumerate','&lt;NumberedItem&gt; / &lt;SubNumberedItem&gt;'],
+ ['figure','&lt;FigureImage&gt; + &lt;FigureCaption&gt;'],['table / tabular','&lt;TableCaption&gt; + &lt;TableRow&gt; (탭 구분)'],
+ ['\\cite{key}','[n] (Reference.bib 번호)'],['bibliography','&lt;ReferenceTitle&gt; + &lt;Reference&gt;'],
+ ['빈 줄 / 구분','&lt;Spacer&gt; &lt;/Spacer&gt; / &lt;DividerLine/&gt;'],
+];
+function renderMap(){
+  document.getElementById('view-map').innerHTML=
+   '<table style="width:100%;border-collapse:collapse;font-size:12.5px;">'+
+   '<thead><tr style="text-align:left;color:#83838f;">'+
+   '<th style="padding:8px 12px;border-bottom:1px solid #e6e6ea;">LaTeX 요소</th>'+
+   '<th style="padding:8px 12px;border-bottom:1px solid #e6e6ea;">InDesign XML 태그</th></tr></thead><tbody>'+
+   TAG_MAP.map(r=>`<tr><td class="mono" style="padding:7px 12px;border-bottom:1px solid #eee;color:#3f3f46;">${r[0]}</td><td class="mono" style="padding:7px 12px;border-bottom:1px solid #eee;color:#1d4ed8;">${r[1]}</td></tr>`).join('')+
+   '</tbody></table>';
+}
+/* ---------------- offline demo fallback (no server) ---------------- */
+const DEMO_RESULT = {"ok": true, "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Article>\n<Title>Archives of Design Research: A LaTeX to InDesign XML Workflow</Title>\n<DividerLine/>\n<Spacer> </Spacer>\n<AuthorLine>조태희, 김민준</AuthorLine>\n<Affiliation>Department of Design, ADR University</Affiliation>\n<DividerLine/>\n<Spacer> </Spacer>\n<CorrespondingAuthor>Corresponding author: 조태희 (taehee@adr.ac.kr)</CorrespondingAuthor>\n<FundingInfo>This work was supported by the ADR Research Fund.</FundingInfo>\n<DividerLine/>\n<Spacer> </Spacer>\n<AbstractTitle>Abstract</AbstractTitle>\n<AbstractSectionTitle>Background</AbstractSectionTitle>\n<AbstractBody>본 연구는 LaTeX 원고를 InDesign용 평면 XML로 자동 변환하는 워크플로우를 제안한다.</AbstractBody>\n<Spacer> </Spacer>\n<AbstractSectionTitle>Methods</AbstractSectionTitle>\n<AbstractBody>마커 기반 구조 분석과 태그 매핑을 통해 변환을 수행한다.</AbstractBody>\n<Spacer> </Spacer>\n<AbstractSectionTitle>Results</AbstractSectionTitle>\n<AbstractBody>섹션, 그림, 표, 참고문헌이 정확히 태깅되었다.</AbstractBody>\n<Spacer> </Spacer>\n<AbstractSectionTitle>Conclusion</AbstractSectionTitle>\n<AbstractBody>편집 자동화가 가능함을 확인하였다.</AbstractBody>\n<Spacer> </Spacer>\n<KeywordsTitle>Keywords</KeywordsTitle>\n<KeywordsBody>LaTeX, InDesign, XML, editorial automation</KeywordsBody>\n<Spacer> </Spacer>\n<DividerLine/>\n<Spacer> </Spacer>\n<SectionTitle>1. Introduction</SectionTitle>\n<Body>학술지 편집 과정에서 LaTeX 원고를 InDesign으로 옮기는 작업은 반복적이고 오류가 잦다 [1]. 본 도구는 이 과정을 단계별로 시각화한다.</Body>\n<Spacer> </Spacer>\n<FigureImage>figures/fig1.png</FigureImage>\n<FigureCaption>&lt;Figure 1&gt; 변환 파이프라인 개요</FigureCaption>\n<Spacer> </Spacer>\n<SectionTitle>2. Method</SectionTitle>\n<Body>변환은 pre-check, parse, tag mapping, generation, validation, export 단계로 구성된다.</Body>\n<Spacer> </Spacer>\n<BulletItem>• 마커 기반 블록 추출</BulletItem>\n<BulletItem>• 그림과 표의 플레이스홀더 치환</BulletItem>\n<Spacer> </Spacer>\n<ReferenceTitle>References</ReferenceTitle>\n<Reference>1. Kim, M., Cho, T. (2004). An analysis of structured manuscripts. Archives of Design Research.</Reference>\n</Article>", "log": "List/reference safety pass:\n  body_to_numbered: 0\n  body_to_bullet: 0\n  reference_to_numbered_before_refs: 0\n  reference_to_bullet_before_refs: 0\nXML tag counts:\n  SectionTitle: 2\n  SectiononeTitle: 0\n  SectiontwoTitle: 0\n  BulletItem: 2\n  NumberedItem: 0\n  SubBulletItem: 0\n  SubNumberedItem: 0\n  FigureImage: 1\n  FigureCaption: 1\n  TableCaption: 0\n  TableRow: 0\n", "error": null, "unresolved": [], "outName": "adr_main_author_indesign.xml"};
+
+/* ---------------- conversion state ---------------- */
+const state = { xml:"", log:"", error:null, unresolved:[], name:"", outName:"" };
+let showError=false, errorFrom='valid';
+
+function escHtml(s){return (s+'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+
+function colorXml(xml){
+  // escape then re-colorize tag brackets
+  return escHtml(xml).replace(/&lt;(\/?)([A-Za-z?][^&]*?)&gt;/g,
+    '<span class="tg">&lt;$1$2&gt;</span>');
+}
+
+function renderXmlToHtml(xml){
+  let doc;
+  try { doc = new DOMParser().parseFromString(xml, "application/xml"); }
+  catch(e){ return '<div style="padding:24px;color:#ef4444;">XML 파싱 실패</div>'; }
+  const art = doc.querySelector("Article") || doc.documentElement;
+  if(!art) return '<div style="padding:24px;">내용이 없습니다.</div>';
+  const out=['<div class="page">'];
+  art.childNodes.forEach(node=>{
+    if(node.nodeType!==1) return;
+    const t=node.tagName, v=escHtml(node.textContent.trim());
+    switch(t){
+      case 'Title': out.push(`<h1>${v}</h1>`); break;
+      case 'AuthorLine': out.push(`<div class="authors">${v}</div>`); break;
+      case 'Affiliation': out.push(`<div class="authors" style="font-size:12px">${v}</div>`); break;
+      case 'CorrespondingAuthor':
+      case 'FundingInfo': out.push(`<div style="font-size:11px;color:#71717a;text-align:center">${v}</div>`); break;
+      case 'AbstractTitle':
+      case 'KeywordsTitle':
+      case 'ReferenceTitle': out.push(`<h2>${v}</h2>`); break;
+      case 'AbstractSectionTitle': out.push(`<p style="margin:8px 0 2px"><b>${v}</b></p>`); break;
+      case 'AbstractBody':
+      case 'KeywordsBody':
+      case 'Body': out.push(`<p>${v}</p>`); break;
+      case 'SectionTitle': out.push(`<h2>${v}</h2>`); break;
+      case 'SectiononeTitle': out.push(`<h3 style="font-size:14px;margin:14px 0 6px">${v}</h3>`); break;
+      case 'SectiontwoTitle': out.push(`<h4 style="font-size:13px;margin:12px 0 6px">${v}</h4>`); break;
+      case 'BulletItem':
+      case 'SubBulletItem': out.push(`<p style="margin:2px 0 2px ${t==='SubBulletItem'?28:14}px">${v}</p>`); break;
+      case 'NumberedItem':
+      case 'SubNumberedItem': out.push(`<p style="margin:2px 0 2px ${t==='SubNumberedItem'?28:14}px">${v}</p>`); break;
+      case 'FigureImage': out.push(`<div class="fig"><div class="ph">🖼 ${v}</div></div>`); break;
+      case 'FigureCaption': out.push(`<div class="cap">${v}</div>`); break;
+      case 'TableCaption': out.push(`<p style="margin:10px 0 4px"><b>${v}</b></p>`); break;
+      case 'TableRow': {
+        const cells=node.textContent.split('\t').map(c=>`<td style="border:1px solid #e4e4e7;padding:4px 8px;font-size:12px">${escHtml(c.trim())}</td>`).join('');
+        out.push(`<table style="border-collapse:collapse;margin:0 0 2px"><tr>${cells}</tr></table>`); break;
+      }
+      case 'Reference': out.push(`<div class="refs">${v}</div>`); break;
+      case 'DividerLine': out.push('<hr style="border:none;border-top:1px solid #e4e4e7;margin:14px 0">'); break;
+      case 'Spacer': out.push('<div style="height:8px"></div>'); break;
+      default: out.push(`<p>${v}</p>`);
+    }
+  });
+  out.push('</div>');
+  return out.join('');
+}
+
+function openPreview(){
+  if(!state.xml){ return; }
+  document.getElementById('view-xml').innerHTML=colorXml(state.xml);
+  document.getElementById('view-html').innerHTML=renderXmlToHtml(state.xml);
+  renderMap();
+  document.getElementById('overlay').classList.add('show');
+}
+function closePreview(){ document.getElementById('overlay').classList.remove('show'); }
+function setView(v){
+  ['html','xml','map'].forEach(k=>{
+    document.getElementById('view-'+k).style.display=(k===v)?'block':'none';
+    document.getElementById('seg-'+k).classList.toggle('on',k===v);
+  });
+}
+
+/* ---------------- Landing page ---------------- */
+const DESC="LaTeX2XML is a workflow tool that converts LaTeX manuscripts into structured XML files for easier InDesign import, validation, and layout automation.";
+function startTyping(){
+  let i=0;
+  setTimeout(()=>{
+    const t=setInterval(()=>{
+      i++; document.getElementById('typed').textContent=DESC.slice(0,i);
+      if(i>=DESC.length){ clearInterval(t); document.getElementById('cursor').classList.add('blink'); }
+    },22);
+  },500);
+}
+function gotoWorkspace(name){
+  document.getElementById('tab-tex').innerHTML='📄 '+name;
+  document.getElementById('ex-tex').innerHTML='<span class="ex-ic">📄</span>'+name;
+  document.getElementById('landing').classList.add('hide');
+  document.querySelector('.app').style.display='grid';
+  drawLinks();
+}
+
+function readText(file){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsText(file); }); }
+
+async function handleFiles(fileList){
+  const err=document.getElementById('uperr');
+  const files=Array.from(fileList||[]);
+  const tex=files.find(f=>f.name.toLowerCase().endsWith('.tex'));
+  const bib=files.find(f=>f.name.toLowerCase().endsWith('.bib'));
+  if(!tex){ err.textContent='.tex 파일을 선택해 주세요.'; err.style.display='block'; return; }
+  err.style.display='none';
+  state.name=tex.name;
+  gotoWorkspace(tex.name);
+  setTerminal([['cmd','python latex_to_indesign_xml_adr_paths.py '+tex.name],['ok','변환 중…']]);
+
+  let payload={ name:tex.name, tex:await readText(tex), bib: bib? await readText(bib): null };
+  try{
+    const resp=await fetch('/convert',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const data=await resp.json();
+    applyResult(data);
+  }catch(e){
+    // No server (opened as a file) -> show a built-in sample conversion so the preview still works.
+    addMsg('bot','지금은 <b>미리보기(서버 없음)</b> 모드라, 실제 변환 대신 <b>샘플 결과</b>를 보여드려요. 실제 변환은 server.py 실행 후 가능합니다.');
+    applyResult(DEMO_RESULT);
+  }
+}
+
+function setTerminal(lines){
+  const map={cmd:'',ok:'ok',warn:'warn',err:'err'};
+  document.getElementById('term-body').innerHTML=lines.map(([t,txt])=>`<div class="${map[t]||''}">${escHtml(txt)}</div>`).join('');
+}
+
+function setStatus(id,st){ const n=nodes.find(n=>n.id===id); if(n) n.status=st; }
+
+function applyResult(data){
+  state.xml=data.xml||''; state.log=data.log||''; state.error=data.error||null;
+  state.unresolved=data.unresolved||[]; state.outName=data.outName||(state.name.replace(/\.tex$/i,'')+'_indesign.xml');
+
+  const term=[['cmd','python latex_to_indesign_xml_adr_paths.py '+state.name]];
+
+  if(!data.ok){
+    // conversion failed → mark structure analysis as the error stage
+    setStatus('input','complete'); setStatus('parse','error');
+    setStatus('map','notStarted'); setStatus('gen','notStarted');
+    setStatus('valid','notStarted'); setStatus('preview','notStarted');
+    showError=true; errorFrom='parse';
+    nodes.find(n=>n.id==='fix').error={
+      msg: data.error||'변환 실패',
+      cause:'.tex 가 ADR 마커 템플릿(예: % ===== Introduction =====)을 따르지 않으면 본문/블록 추출이 실패합니다.',
+      fix:'샘플 adr_main_author.tex 의 마커 구조에 맞춰 .tex 를 작성했는지 확인하세요.',
+      code: data.error||''
+    };
+    nodes.find(n=>n.id==='fix').title='변환 오류';
+    term.push(['err','✘ '+(data.error||'변환 실패')]);
+    if(data.log) data.log.trim().split('\n').forEach(l=>term.push(['warn',l]));
+    document.getElementById('btn-download').style.display='none';
+    addMsg('bot','변환에 실패했어요: <code>'+escHtml(data.error||'')+'</code> 빨간 Error Node를 확인하세요.');
+  } else {
+    setStatus('input','complete'); setStatus('parse','complete');
+    setStatus('map','complete'); setStatus('gen','complete'); setStatus('preview','complete');
+    term.push(['ok','✔ 변환 완료 · '+state.outName]);
+    if(data.log) data.log.trim().split('\n').forEach(l=>term.push(['ok',l]));
+
+    if(state.unresolved.length){
+      setStatus('valid','error');
+      showError=true; errorFrom='valid';
+      nodes.find(n=>n.id==='fix').title='참조 키 미해결';
+      nodes.find(n=>n.id==='fix').error={
+        msg:'Citation key not in Reference.bib → ['+state.unresolved[0]+']',
+        cause:'\\cite{'+state.unresolved[0]+'} 의 키가 Reference.bib 에 없어 번호 대신 ['+state.unresolved[0]+'] 가 그대로 출력됐습니다.',
+        fix:'Reference.bib 에 항목을 추가하거나 \\cite 키 철자를 맞추세요.',
+        code:'for key in keys:\n    if key in CITATION_MAP:\n        labels.append(str(CITATION_MAP[key]))\n    else:\n        labels.append(key)   # 누락 키는 [key] 로 노출'
+      };
+      term.push(['warn','⚠ 미해결 인용 키: '+state.unresolved.map(k=>'['+k+']').join(', ')]);
+      addMsg('bot','변환은 됐지만 미해결 인용 키가 있어요: <code>['+escHtml(state.unresolved[0])+']</code>. Reference.bib 를 함께 업로드하면 번호로 바뀝니다.');
+    } else {
+      setStatus('valid','complete'); showError=false;
+      addMsg('bot','변환 완료! 오른쪽 위 <b>Live Preview</b> 로 결과를 보고 <b>XML 다운로드</b> 로 저장할 수 있어요.');
+    }
+    document.getElementById('btn-download').style.display='';
+  }
+  setTerminal(term);
+  renderNodes();
+  selectNode(showError ? 'fix' : 'valid');
+}
+
+function downloadXml(){
+  if(!state.xml) return;
+  const blob=new Blob([state.xml],{type:'application/xml'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=state.outName||'output_indesign.xml';
+  document.body.appendChild(a); a.click(); a.remove();
+}
+
+/* ---------------- bind everything via addEventListener ---------------- */
+function on(id, evt, fn){ const el=document.getElementById(id); if(el) el.addEventListener(evt, fn); }
+function bindAll(){
+  // workflow header
+  on('btn-reset','click',resetChecks);
+  on('btn-preview','click',openPreview);
+  // chat
+  on('btn-send','click',sendMsg);
+  on('cinput','keydown',e=>{ if(e.key==='Enter') sendMsg(); });
+  // quick chips (event delegation)
+  on('quick','click',e=>{ const b=e.target.closest('.chip'); if(b) quickAsk(QUICK[parseInt(b.dataset.q,10)]); });
+  // node detail popover (delegation)
+  on('detail','click',e=>{
+    if(e.target.closest('[data-act="close"]')) hideDetail();
+    else if(e.target.closest('[data-act="prompt"]')) usePromptText(e.target.closest('[data-act="prompt"]').textContent);
+  });
+  // preview modal
+  on('seg-html','click',()=>setView('html'));
+  on('seg-xml','click',()=>setView('xml'));
+  on('seg-map','click',()=>setView('map'));
+  on('modal-close','click',closePreview);
+  on('overlay','click',e=>{ if(e.target.id==='overlay') closePreview(); });
+  on('btn-download','click',downloadXml);
+  // upload
+  const box=document.getElementById('upbox');
+  const input=document.getElementById('fileinput');
+  if(box && input){
+    box.addEventListener('click',()=>input.click());
+    input.addEventListener('change',e=>handleFiles(e.target.files));
+    box.addEventListener('dragover',e=>{e.preventDefault();box.classList.add('drag');});
+    box.addEventListener('dragleave',()=>box.classList.remove('drag'));
+    box.addEventListener('drop',e=>{e.preventDefault();box.classList.remove('drag');handleFiles(e.dataTransfer.files);});
+  }
+  window.addEventListener('resize',drawLinks);
+}
+function usePromptText(text){ const i=document.getElementById('cinput'); i.value=text; i.focus(); }
+
+/* init */
+nodes.forEach(n=>{ if(!n.isError) n.status='notStarted'; });
+showError=false;
+renderCode(); renderNodes(); renderQuick(); selectNode('input');
+bindAll();
+startTyping();
+</script>
+</body>
+</html>
